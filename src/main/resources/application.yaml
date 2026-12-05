@@ -1,0 +1,38 @@
+server:
+  port: 8084
+
+spring:
+  application:
+    name: b2b-cct
+  profiles:
+    default: dev
+  mvc:
+    problemdetails:
+      enabled: true
+  config:
+    import: optional:file:../infra/.env[.properties]   # local only
+  datasource:
+    url: jdbc:postgresql://localhost:${DB_PORT:5432}/colima
+    username: cct
+    password: ${CCT_DB_PASSWORD}
+    hikari:
+      schema: cct
+  flyway:
+    default-schema: cct
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: b2b-cct
+      auto-offset-reset: earliest
+
+cct:
+  topics:
+    order-events: oms.order-events
+  security:
+    audience: b2b-cct
+    issuer: b2b-auth
+    jwks-uri: ${AUTH_BASE_URL}/.well-known/jwks.json
+    max-token-lifetime: 2m
+    callers:
+      - client: b2b-bff
+        scopes: notifications:read,notifications:write

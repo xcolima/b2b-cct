@@ -1,0 +1,2 @@
+# Local values; production sets environment variables
+AUTH_BASE_URL: http://localhost:8083

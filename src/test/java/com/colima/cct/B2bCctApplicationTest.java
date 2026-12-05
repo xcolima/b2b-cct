@@ -1,0 +1,66 @@
+package com.colima.cct;
+
+import io.swagger.v3.parser.OpenAPIV3Parser;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@Tag("component")
+@Import({TestcontainersConfiguration.class, TestEnvironment.class, TestAuth.class})
+@SpringBootTest
+@AutoConfigureMockMvc
+class B2bCctApplicationTest {
+
+    @Autowired
+    MockMvc mvc;
+
+    @Autowired
+    JdbcClient jdbc;
+
+    @Autowired
+    @Qualifier("requestMappingHandlerMapping")
+    RequestMappingHandlerMapping mappings;
+
+    @Test
+    void reportsHealthAndClosesEverythingElse() throws Exception {
+        mvc.perform(get("/actuator/health")).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/anything")).andExpect(status().isUnauthorized());
+    }
+
+    // Fails when an endpoint is added or removed without updating the contract
+    @Test
+    void exposesExactlyTheEndpointsOfTheContract() {
+        Set<String> documented = new OpenAPIV3Parser().read("contracts/cct-notifications.yaml").getPaths().entrySet()
+                .stream()
+                .flatMap(path -> path.getValue().readOperationsMap().keySet().stream()
+                        .map(method -> method.name() + " /api/v1" + path.getKey()))
+                .collect(Collectors.toSet());
+        Set<String> implemented = mappings.getHandlerMethods().keySet().stream()
+                .flatMap(info -> info.getPatternValues().stream()
+                        .filter(pattern -> pattern.startsWith("/api/"))
+                        .flatMap(pattern -> info.getMethodsCondition().getMethods().stream()
+                                .map(method -> method.name() + " " + pattern)))
+                .collect(Collectors.toSet());
+
+        assertThat(implemented).isEqualTo(documented);
+    }
+
+    @Test
+    void worksInItsOwnSchema() {
+        assertThat(jdbc.sql("SELECT current_schema()").query(String.class).single()).isEqualTo("cct");
+    }
+}
